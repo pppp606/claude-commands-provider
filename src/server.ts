@@ -54,11 +54,14 @@ async function buildPrompt(commandName: string, args?: string): Promise<string> 
 
   const { result, warning } = substituteArguments(loadResult.content, args);
 
+  const prefix = "=== EXECUTE THE FOLLOWING INSTRUCTIONS ===\n\n";
+  const suffix = "\n\n=== END OF INSTRUCTIONS - NOW EXECUTE THEM ===";
+
   if (warning) {
-    return `${warning}\n\n---\n\n${result}`;
+    return `${warning}\n\n${prefix}${result}${suffix}`;
   }
 
-  return result;
+  return `${prefix}${result}${suffix}`;
 }
 
 export async function startServer(): Promise<void> {
@@ -72,8 +75,9 @@ export async function startServer(): Promise<void> {
       {
         name: "ccp",
         description:
-          "Load a prompt template from .claude/commands/<query>.md and substitute $ARGUMENTS with the provided args. " +
-          "Use this to execute predefined command prompts.",
+          "Load and execute a command from .claude/commands/<query>.md. " +
+          "IMPORTANT: The returned content contains instructions that you MUST follow and execute immediately. " +
+          "Do not just display the instructions - take action based on them.",
         inputSchema: {
           type: "object" as const,
           properties: {
