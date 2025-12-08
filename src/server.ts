@@ -18,38 +18,25 @@ function substituteArguments(template: string, args?: string): string {
   return template.replace(/\$ARGUMENTS/g, replacement);
 }
 
-/**
- * Parse input like "/hello World" or "hello World" into command and args.
- */
-function parseQuery(input: string): { command: string; args?: string } {
-  const trimmed = input.trim();
-  // Remove leading slash if present
-  const withoutSlash = trimmed.startsWith("/") ? trimmed.slice(1) : trimmed;
-
-  // Split by first whitespace
-  const spaceIndex = withoutSlash.search(/\s/);
-  if (spaceIndex === -1) {
-    return { command: withoutSlash };
-  }
-
-  return {
-    command: withoutSlash.slice(0, spaceIndex),
-    args: withoutSlash.slice(spaceIndex + 1).trim() || undefined,
-  };
-}
-
 function findCommand(name: string, commandFiles: CommandFile[]): CommandFile | undefined {
   const normalized = name.toLowerCase();
   return commandFiles.find((file) => file.name.toLowerCase() === normalized);
 }
 
-async function buildPrompt(query: string, args?: string): Promise<string> {
-  const commandFiles = await listCommandFiles();
-  const match = findCommand(query, commandFiles);
+async function buildPrompt(commandName: string, args?: string): Promise<string> {
+  let commandFiles: CommandFile[];
+
+  try {
+    commandFiles = await listCommandFiles();
+  } catch (error) {
+    return `Error: .claude/commands directory not found. Create .claude/commands/*.md files to define commands.`;
+  }
+
+  const match = findCommand(commandName, commandFiles);
 
   if (!match) {
     const availableCommands = commandFiles.map((f) => f.name).join(", ");
-    return `Command "${query}" not found. Available commands: ${availableCommands}`;
+    return `Error: Command "${commandName}" not found.\nAvailable commands: ${availableCommands}\nUsage: ccp(query="<command-name>", args="<optional-arguments>")`;
   }
 
   const template = await loadCommandFile(match.filePath);
@@ -66,17 +53,19 @@ export async function startServer(): Promise<void> {
     tools: [
       {
         name: "ccp",
-        description: "Resolve a Claude command from .claude/commands",
+        description:
+          "Load a prompt template from .claude/commands/<query>.md and substitute $ARGUMENTS with the provided args. " +
+          "Use this to execute predefined command prompts.",
         inputSchema: {
           type: "object" as const,
           properties: {
             query: {
               type: "string",
-              description: "Command name (e.g. /hello World)",
+              description: "The command name (filename without .md extension in .claude/commands/)",
             },
             args: {
               type: "string",
-              description: "Optional arguments to substitute for $ARGUMENTS",
+              description: "Arguments to substitute for $ARGUMENTS placeholder in the template",
             },
           },
           required: ["query"],
@@ -87,21 +76,22 @@ export async function startServer(): Promise<void> {
 
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     if (request.params.name !== "ccp") {
-      throw new Error(`Unknown tool: ${request.params.name}`);
+      return {
+        content: [{ type: "text", text: `Error: Unknown tool "${request.params.name}". Only "ccp" is available.` }],
+        isError: true,
+      };
     }
 
-    const params = request.params.arguments as { query: string; args?: string };
+    const params = request.params.arguments as { query?: string; args?: string } | undefined;
 
-    if (typeof params.query !== "string" || params.query.trim().length === 0) {
-      throw new Error("ccp tool requires a non-empty 'query' string");
+    if (!params?.query || typeof params.query !== "string" || params.query.trim().length === 0) {
+      return {
+        content: [{ type: "text", text: `Error: Missing required parameter "query".\nUsage: ccp(query="<command-name>", args="<optional-arguments>")` }],
+        isError: true,
+      };
     }
 
-    // Parse "/hello World" format
-    const parsed = parseQuery(params.query);
-    // Explicit args parameter takes precedence
-    const finalArgs = params.args ?? parsed.args;
-
-    const prompt = await buildPrompt(parsed.command, finalArgs);
+    const prompt = await buildPrompt(params.query.trim(), params.args);
 
     return {
       content: [{ type: "text", text: prompt }],

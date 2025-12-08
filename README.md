@@ -26,21 +26,12 @@ Give instructions in natural language, and the LLM will call the `ccp` tool.
 Run the hello command with argument World
 ```
 
-Or:
+### Tool Parameters
 
-```
-Use ccp tool to run /hello World
-```
-
-### Query Format
-
-The following formats are supported:
-
-| Input | Command | Args |
-|-------|---------|------|
-| `/hello World` | `hello` | `World` |
-| `hello World` | `hello` | `World` |
-| `/hello` | `hello` | none |
+| Parameter | Required | Description |
+|-----------|----------|-------------|
+| `query` | Yes | Command name (filename without .md extension) |
+| `args` | No | Arguments to substitute for `$ARGUMENTS` |
 
 ### Command File Example
 
@@ -53,6 +44,14 @@ Say hello to $ARGUMENTS
 
 Please greet them warmly.
 ```
+
+### Error Messages
+
+The tool returns helpful error messages:
+
+- **Command not found**: Lists available commands
+- **Missing query**: Shows usage example
+- **Directory not found**: Instructions to create `.claude/commands/`
 
 ## Development
 
