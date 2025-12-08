@@ -4,9 +4,19 @@ An MCP server that exposes `.claude/commands/*.md` files as a tool. You can invo
 
 ## Features
 
-- Auto-discovers Markdown files in `.claude/commands/`
+- Auto-discovers Markdown files from both local and global directories
+- Local commands override global commands with the same name
 - Shows available commands when command not found
 - Substitutes `$ARGUMENTS` placeholder with provided arguments
+
+## Command Locations
+
+Commands are searched in the following locations (local takes precedence):
+
+| Location | Scope | Priority |
+|----------|-------|----------|
+| `<project>/.claude/commands/` | Local | High |
+| `~/.claude/commands/` | Global | Low |
 
 ## Setup (Codex)
 
@@ -51,7 +61,7 @@ The tool returns helpful error messages:
 
 - **Command not found**: Lists available commands
 - **Missing query**: Shows usage example
-- **Directory not found**: Instructions to create `.claude/commands/`
+- **No commands found**: Shows searched locations and creation example
 
 ## Development
 
