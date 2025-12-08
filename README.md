@@ -5,8 +5,7 @@ An MCP server that exposes `.claude/commands/*.md` files as a tool. You can invo
 ## Features
 
 - Auto-discovers Markdown files in `.claude/commands/`
-- Fuzzy search for command names (Levenshtein distance)
-- Suggests similar commands when no exact match found
+- Shows available commands when command not found
 - Substitutes `$ARGUMENTS` placeholder with provided arguments
 
 ## Setup (Codex)

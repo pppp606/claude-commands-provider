@@ -4,8 +4,7 @@ import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
-import { findExactMatch, getTopMatches } from "./fuzzy.js";
-import { listCommandFiles, loadCommandFile } from "./loader.js";
+import { listCommandFiles, loadCommandFile, CommandFile } from "./loader.js";
 
 const SERVER_NAME = "claude-commands-provider";
 const SERVER_VERSION = "0.1.0";
@@ -39,20 +38,21 @@ function parseQuery(input: string): { command: string; args?: string } {
   };
 }
 
+function findCommand(name: string, commandFiles: CommandFile[]): CommandFile | undefined {
+  const normalized = name.toLowerCase();
+  return commandFiles.find((file) => file.name.toLowerCase() === normalized);
+}
+
 async function buildPrompt(query: string, args?: string): Promise<string> {
   const commandFiles = await listCommandFiles();
-  const exactMatch = findExactMatch(query, commandFiles);
+  const match = findCommand(query, commandFiles);
 
-  if (!exactMatch) {
-    const suggestions = getTopMatches(query, commandFiles, Math.min(3, commandFiles.length));
-    const suggestionLines = suggestions
-      .map((match, index) => `${index + 1}. ${match.name}`)
-      .join("\n");
-
-    return `"${query}" に近いコマンドが見つかりました：\n\n${suggestionLines}\n\n番号または名前を入力してください：`;
+  if (!match) {
+    const availableCommands = commandFiles.map((f) => f.name).join(", ");
+    return `Command "${query}" not found. Available commands: ${availableCommands}`;
   }
 
-  const template = await loadCommandFile(exactMatch.filePath);
+  const template = await loadCommandFile(match.filePath);
   return substituteArguments(template, args);
 }
 
@@ -66,13 +66,13 @@ export async function startServer(): Promise<void> {
     tools: [
       {
         name: "ccp",
-        description: "Resolve a Claude command from .claude/commands via fuzzy search",
+        description: "Resolve a Claude command from .claude/commands",
         inputSchema: {
           type: "object" as const,
           properties: {
             query: {
               type: "string",
-              description: "Command name or fuzzy query (e.g. /hello World)",
+              description: "Command name (e.g. /hello World)",
             },
             args: {
               type: "string",

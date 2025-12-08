@@ -10,8 +10,7 @@
     "lint": "echo \"No lint configured\""
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.0.0",
-    "fastest-levenshtein": "^1.0.16"
+    "@modelcontextprotocol/sdk": "^1.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
