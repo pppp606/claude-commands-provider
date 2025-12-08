@@ -1,17 +1,17 @@
 # Claude Commands Provider
 
-`.claude/commands/*.md` ファイルを MCP ツールとして公開するサーバーです。Codex から自然言語でコマンドを呼び出すことができます。
+An MCP server that exposes `.claude/commands/*.md` files as a tool. You can invoke commands from Codex using natural language.
 
 ## Features
 
-- `.claude/commands/` 内の Markdown ファイルを自動検出
-- ファジー検索によるコマンド名のマッチング（Levenshtein distance）
-- 完全一致しない場合は類似コマンドを提案
-- `$ARGUMENTS` プレースホルダーを引数で置換
+- Auto-discovers Markdown files in `.claude/commands/`
+- Fuzzy search for command names (Levenshtein distance)
+- Suggests similar commands when no exact match found
+- Substitutes `$ARGUMENTS` placeholder with provided arguments
 
 ## Setup (Codex)
 
-`~/.codex/config.toml` に以下を追加:
+Add the following to `~/.codex/config.toml`:
 
 ```toml
 [mcp_servers.claude-commands-provider]
@@ -21,29 +21,29 @@ args = ["/path/to/claude-commands-provider/dist/index.js"]
 
 ## Usage
 
-Codex で自然言語で指示すると、LLM が `ccp` ツールを呼び出します。
+Give instructions in natural language, and the LLM will call the `ccp` tool.
 
 ```
-helloコマンドを実行して、引数はWorld
+Run the hello command with argument World
 ```
 
-または:
+Or:
 
 ```
-ccpツールで /hello World を実行して
+Use ccp tool to run /hello World
 ```
 
-### クエリ形式
+### Query Format
 
-以下の形式に対応:
+The following formats are supported:
 
-| 入力 | コマンド | 引数 |
-|------|----------|------|
+| Input | Command | Args |
+|-------|---------|------|
 | `/hello World` | `hello` | `World` |
 | `hello World` | `hello` | `World` |
-| `/hello` | `hello` | なし |
+| `/hello` | `hello` | none |
 
-### コマンドファイルの例
+### Command File Example
 
 `.claude/commands/hello.md`:
 
