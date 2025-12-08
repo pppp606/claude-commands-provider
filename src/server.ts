@@ -9,13 +9,22 @@ import { listCommandFiles, loadCommandFile, CommandFile } from "./loader.js";
 const SERVER_NAME = "claude-commands-provider";
 const SERVER_VERSION = "0.1.0";
 
-function substituteArguments(template: string, args?: string): string {
-  if (!template.includes("$ARGUMENTS")) {
-    return template;
+function substituteArguments(template: string, args?: string): { result: string; warning?: string } {
+  const hasPlaceholder = template.includes("$ARGUMENTS");
+
+  if (!hasPlaceholder && args) {
+    return {
+      result: template,
+      warning: `Warning: args "${args}" provided but template has no $ARGUMENTS placeholder. Args were ignored.`,
+    };
+  }
+
+  if (!hasPlaceholder) {
+    return { result: template };
   }
 
   const replacement = args?.trim() ?? "";
-  return template.replace(/\$ARGUMENTS/g, replacement);
+  return { result: template.replace(/\$ARGUMENTS/g, replacement) };
 }
 
 function findCommand(name: string, commandFiles: CommandFile[]): CommandFile | undefined {
@@ -24,23 +33,32 @@ function findCommand(name: string, commandFiles: CommandFile[]): CommandFile | u
 }
 
 async function buildPrompt(commandName: string, args?: string): Promise<string> {
-  let commandFiles: CommandFile[];
+  const listResult = await listCommandFiles();
 
-  try {
-    commandFiles = await listCommandFiles();
-  } catch (error) {
-    return `Error: .claude/commands directory not found. Create .claude/commands/*.md files to define commands.`;
+  if (!listResult.success) {
+    return listResult.message;
   }
 
-  const match = findCommand(commandName, commandFiles);
+  const match = findCommand(commandName, listResult.files);
 
   if (!match) {
-    const availableCommands = commandFiles.map((f) => f.name).join(", ");
+    const availableCommands = listResult.files.map((f) => f.name).join(", ");
     return `Error: Command "${commandName}" not found.\nAvailable commands: ${availableCommands}\nUsage: ccp(query="<command-name>", args="<optional-arguments>")`;
   }
 
-  const template = await loadCommandFile(match.filePath);
-  return substituteArguments(template, args);
+  const loadResult = await loadCommandFile(match.filePath);
+
+  if (!loadResult.success) {
+    return loadResult.message;
+  }
+
+  const { result, warning } = substituteArguments(loadResult.content, args);
+
+  if (warning) {
+    return `${warning}\n\n---\n\n${result}`;
+  }
+
+  return result;
 }
 
 export async function startServer(): Promise<void> {
