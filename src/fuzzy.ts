@@ -1,5 +1,5 @@
 import { distance } from "fastest-levenshtein";
-import { CommandFile } from "./loader";
+import { CommandFile } from "./loader.js";
 
 export interface CommandMatch extends CommandFile {
   score: number;

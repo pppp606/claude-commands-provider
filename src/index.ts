@@ -1,4 +1,4 @@
-import { startServer } from "./server";
+import { startServer } from "./server.js";
 
 startServer().catch((error) => {
   // eslint-disable-next-line no-console

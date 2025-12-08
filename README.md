@@ -1,33 +1,69 @@
 # Claude Commands Provider
 
-An MCP server that exposes `.claude/commands/*.md` files as a `ccp` tool for codex. The server performs fuzzy lookups on command names, reads the selected Markdown file, replaces `$ARGUMENTS`, and returns the resulting prompt text as a tool result.
+`.claude/commands/*.md` ファイルを MCP ツールとして公開するサーバーです。Codex から自然言語でコマンドを呼び出すことができます。
 
 ## Features
 
-- Discovers `.claude/commands/` in the current working directory.
-- Fuzzy searches command names (Levenshtein distance via `fastest-levenshtein`).
-- Returns top suggestions when there is no exact match.
-- Loads the selected command Markdown file and substitutes `$ARGUMENTS` with provided arguments.
-- Exposes a `ccp` tool via MCP so codex can run `/ccp <command> [args...]`.
+- `.claude/commands/` 内の Markdown ファイルを自動検出
+- ファジー検索によるコマンド名のマッチング（Levenshtein distance）
+- 完全一致しない場合は類似コマンドを提案
+- `$ARGUMENTS` プレースホルダーを引数で置換
+
+## Setup (Codex)
+
+`~/.codex/config.toml` に以下を追加:
+
+```toml
+[mcp_servers.claude-commands-provider]
+command = "node"
+args = ["/path/to/claude-commands-provider/dist/index.js"]
+```
+
+## Usage
+
+Codex で自然言語で指示すると、LLM が `ccp` ツールを呼び出します。
+
+```
+helloコマンドを実行して、引数はWorld
+```
+
+または:
+
+```
+ccpツールで /hello World を実行して
+```
+
+### クエリ形式
+
+以下の形式に対応:
+
+| 入力 | コマンド | 引数 |
+|------|----------|------|
+| `/hello World` | `hello` | `World` |
+| `hello World` | `hello` | `World` |
+| `/hello` | `hello` | なし |
+
+### コマンドファイルの例
+
+`.claude/commands/hello.md`:
+
+```markdown
+# Hello Command
+
+Say hello to $ARGUMENTS
+
+Please greet them warmly.
+```
 
 ## Development
 
-Install dependencies (requires registry access):
-
 ```bash
+# Install dependencies
 npm install
-```
 
-Run the server in development using ts-node:
+# Build
+npm run build
 
-```bash
+# Run in development
 npm start
 ```
-
-Build for production:
-
-```bash
-npm run build
-```
-
-The server starts over stdio and registers the `ccp` tool with the MCP runtime.

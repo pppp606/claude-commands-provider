@@ -1,6 +1,11 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import { findExactMatch, getTopMatches } from "./fuzzy";
-import { listCommandFiles, loadCommandFile } from "./loader";
+import { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import {
+  CallToolRequestSchema,
+  ListToolsRequestSchema,
+} from "@modelcontextprotocol/sdk/types.js";
+import { findExactMatch, getTopMatches } from "./fuzzy.js";
+import { listCommandFiles, loadCommandFile } from "./loader.js";
 
 const SERVER_NAME = "claude-commands-provider";
 const SERVER_VERSION = "0.1.0";
@@ -12,6 +17,26 @@ function substituteArguments(template: string, args?: string): string {
 
   const replacement = args?.trim() ?? "";
   return template.replace(/\$ARGUMENTS/g, replacement);
+}
+
+/**
+ * Parse input like "/hello World" or "hello World" into command and args.
+ */
+function parseQuery(input: string): { command: string; args?: string } {
+  const trimmed = input.trim();
+  // Remove leading slash if present
+  const withoutSlash = trimmed.startsWith("/") ? trimmed.slice(1) : trimmed;
+
+  // Split by first whitespace
+  const spaceIndex = withoutSlash.search(/\s/);
+  if (spaceIndex === -1) {
+    return { command: withoutSlash };
+  }
+
+  return {
+    command: withoutSlash.slice(0, spaceIndex),
+    args: withoutSlash.slice(spaceIndex + 1).trim() || undefined,
+  };
 }
 
 async function buildPrompt(query: string, args?: string): Promise<string> {
@@ -31,124 +56,60 @@ async function buildPrompt(query: string, args?: string): Promise<string> {
   return substituteArguments(template, args);
 }
 
-function normalizeInput(request: any): { query: string; args?: string } {
-  const source = request?.arguments ?? request;
-  const query = source?.query;
-  const args = source?.args;
+export async function startServer(): Promise<void> {
+  const server = new Server(
+    { name: SERVER_NAME, version: SERVER_VERSION },
+    { capabilities: { tools: {} } }
+  );
 
-  if (typeof query !== "string" || query.trim().length === 0) {
-    throw new Error("ccp tool requires a non-empty 'query' string");
-  }
-
-  return {
-    query: query.trim(),
-    args: typeof args === "string" ? args : undefined,
-  };
-}
-
-function wrapToolResult(text: string): any {
-  return { content: [{ type: "text", text }] };
-}
-
-function createServerInstance(mcpServe: any): any {
-  if (mcpServe?.McpServer) {
-    return new mcpServe.McpServer({ name: SERVER_NAME, version: SERVER_VERSION });
-  }
-  if (mcpServe?.Server) {
-    return new mcpServe.Server({ name: SERVER_NAME, version: SERVER_VERSION });
-  }
-  if (typeof mcpServe?.createServer === "function") {
-    return mcpServe.createServer({ name: SERVER_NAME, version: SERVER_VERSION });
-  }
-  throw new Error("Unsupported mcp-serve API: could not create server instance");
-}
-
-function registerTool(server: any): void {
-  const toolDefinition = {
-    name: "ccp",
-    description: "Resolve a Claude command from .claude/commands via fuzzy search",
-    inputSchema: {
-      type: "object",
-      properties: {
-        query: {
-          type: "string",
-          description: "Command name or fuzzy query (e.g. from /ccp <query>)",
-        },
-        args: {
-          type: "string",
-          description: "Optional arguments to substitute for $ARGUMENTS",
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({
+    tools: [
+      {
+        name: "ccp",
+        description: "Resolve a Claude command from .claude/commands via fuzzy search",
+        inputSchema: {
+          type: "object" as const,
+          properties: {
+            query: {
+              type: "string",
+              description: "Command name or fuzzy query (e.g. /hello World)",
+            },
+            args: {
+              type: "string",
+              description: "Optional arguments to substitute for $ARGUMENTS",
+            },
+          },
+          required: ["query"],
         },
       },
-      required: ["query"],
-    },
-  };
+    ],
+  }));
 
-  const handler = async (request: any) => {
-    const { query, args } = normalizeInput(request);
-    const prompt = await buildPrompt(query, args);
-    return wrapToolResult(prompt);
-  };
+  server.setRequestHandler(CallToolRequestSchema, async (request) => {
+    if (request.params.name !== "ccp") {
+      throw new Error(`Unknown tool: ${request.params.name}`);
+    }
 
-  if (typeof server.tool === "function") {
-    server.tool(toolDefinition, handler);
-    return;
-  }
-  if (typeof server.registerTool === "function") {
-    server.registerTool(toolDefinition, handler);
-    return;
-  }
-  if (typeof server.addTool === "function") {
-    server.addTool(toolDefinition, handler);
-    return;
-  }
+    const params = request.params.arguments as { query: string; args?: string };
 
-  throw new Error("Server instance does not support tool registration");
-}
+    if (typeof params.query !== "string" || params.query.trim().length === 0) {
+      throw new Error("ccp tool requires a non-empty 'query' string");
+    }
 
-function createTransport(mcpServe: any, server: any): any {
-  if (mcpServe?.StdioServerTransport) {
-    return new mcpServe.StdioServerTransport(server);
-  }
-  if (mcpServe?.StdioTransport) {
-    return new mcpServe.StdioTransport(server);
-  }
-  if (typeof mcpServe?.stdioTransport === "function") {
-    return mcpServe.stdioTransport(server);
-  }
-  if (typeof mcpServe?.createStdioTransport === "function") {
-    return mcpServe.createStdioTransport(server);
-  }
-  return undefined;
-}
+    // Parse "/hello World" format
+    const parsed = parseQuery(params.query);
+    // Explicit args parameter takes precedence
+    const finalArgs = params.args ?? parsed.args;
 
-async function startTransport(server: any, mcpServe: any): Promise<void> {
-  const transport = createTransport(mcpServe, server);
-  if (!transport) {
-    throw new Error("Unsupported mcp-serve API: could not create stdio transport");
-  }
+    const prompt = await buildPrompt(parsed.command, finalArgs);
 
-  if (typeof transport.connect === "function") {
-    transport.connect(server);
-  } else if (typeof server.connect === "function") {
-    server.connect(transport);
-  }
+    return {
+      content: [{ type: "text", text: prompt }],
+    };
+  });
 
-  if (typeof transport.run === "function") {
-    await transport.run();
-  } else if (typeof transport.start === "function") {
-    await transport.start();
-  } else if (typeof server.start === "function") {
-    await server.start();
-  }
-}
-
-export async function startServer(): Promise<void> {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const mcpServe = require("mcp-serve");
-  const server = createServerInstance(mcpServe);
-
-  registerTool(server);
-  await startTransport(server, mcpServe);
+  const transport = new StdioServerTransport();
+  await server.connect(transport);
 }
 
 export async function handleCcp(query: string, args?: string): Promise<string> {
